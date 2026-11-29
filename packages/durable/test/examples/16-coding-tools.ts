@@ -1,7 +1,7 @@
-// A coding-agent tool turn on JSONL storage: the model reads, edits, and runs commands, then answers. A hook times a
-// `cat` of /tmp/1gb.txt (create it first to measure; without it that call ends in an error result). The storage
-// directory is left behind for inspection.
-// Run from packages/durable:
+// coding-agent 工具轮次，落在 JSONL Storage 上：模型读文件、编辑、跑命令，再回答。
+// 有一个 hook 给 `cat /tmp/1gb.txt` 计时（可先创建该文件做测量；没有则该次调用以错误结果结束）。
+// Storage 目录会留下来，方便检查。
+// 在 packages/durable 下执行：
 //   node --conditions=source --experimental-strip-types test/examples/16-coding-tools.ts
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -27,7 +27,7 @@ const context = BACKGROUND_CONTEXT;
 const directory = await mkdtemp(join(tmpdir(), "pi-durable-example-"));
 await writeFile(join(directory, "notes.txt"), "hello world\n");
 
-// The faux provider plays the model: four tool-calling answers, then a final answer.
+// faux provider 扮演模型：四次带 tool call 的回答，再给最终回答。
 const faux = fauxProvider();
 const models = createModels();
 models.setProvider(faux.provider);
@@ -41,7 +41,7 @@ faux.setResponses([
 	fauxAssistantMessage([fauxText("The file now greets durable.")]),
 ]);
 
-// Hooks see every call before and after execution; these time the big `cat`.
+// hooks 在每次调用执行前后都能看到；这里给大文件 cat 计时。
 const isBigCat = (call: { name: string; arguments: unknown }) =>
 	call.name === "bash" && (call.arguments as BashToolInput).command.includes("1gb.txt");
 let start = 0;
@@ -61,12 +61,12 @@ const Timing = defineExtension({
 	],
 });
 const registry = createRegistry();
-// CodingTools brings read, write, edit, and bash. Tools reach files and processes only through the environment the
-// Harness builds for each call.
+// CodingTools 提供 read、write、edit、bash。工具只能通过 Harness 为每次调用构建的
+// environment 接触文件和进程。
 registry.install(CodingTools);
 registry.install(Timing);
 
-// The environment is built per use and follows the conversation's agent `cwd`.
+// environment 按次构建，并跟随对话 agent 的 `cwd`。
 const storage = await openNodeJsonlStorage(directory, context);
 const harness = await Harness.open(
 	storage,
@@ -75,7 +75,8 @@ const harness = await Harness.open(
 );
 const root = await harness.root(context, { agent: { model: { provider: "faux", modelId: "faux-1" }, cwd: directory } });
 
-// Each tool call runs as a durable pi.tool task owned by the generation, which waits for them and continues the run with the next generation.
+// 每次 tool call 都是独立的 durable pi.tool 任务，归 generation 所有；generation
+// 等它们结束后再用下一轮 generation 继续。
 const settled = await (await root.submit({ type: "input", content: "Greet durable instead." }, context)).wait(context);
 console.log("status:", settled.status);
 const transcript = await root.entries({}, 20, undefined, context);
