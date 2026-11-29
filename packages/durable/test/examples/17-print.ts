@@ -1,6 +1,6 @@
-// Print mode: submit one prompt and print its answer, like `pi -p`. The host awaits its own Submission, not global
-// idle. Uses OpenAI when OPENAI_API_KEY is set, and a scripted faux model otherwise.
-// Run from packages/durable:
+// Print 模式：提交一句 prompt，打印答案，类似 `pi -p`。宿主等待的是自己的
+// Submission，而不是全局 idle。有 OPENAI_API_KEY 用 OpenAI，否则用脚本化的 faux 模型。
+// 在 packages/durable 下执行：
 //   node --conditions=source --experimental-strip-types test/examples/17-print.ts "What is in this directory?"
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage } from "@earendil-works/pi-ai";
