@@ -1,5 +1,5 @@
-// System prompt sections and per-conversation instructions.
-// Run from packages/durable:
+// 系统提示 sections，以及每本对话自己的 instructions。
+// 在 packages/durable 下执行：
 //   node --conditions=source --experimental-strip-types test/examples/14-system-prompt.ts
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai/models";
@@ -22,16 +22,15 @@ const models = createModels();
 models.setProvider(faux.provider);
 faux.setResponses([fauxAssistantMessage("Done."), fauxAssistantMessage("Done."), fauxAssistantMessage("Done.")]);
 
-// Pico stores no prompt state. Before each model request, the sections of the
-// conversation's selected extensions render the desired prompt, and only the
-// difference to what the model already saw is appended to the transcript as a
-// `pi.system` entry.
+// Durable 不单独存「整份 prompt 状态」。每次模型请求前，当前对话选中的扩展会渲染
+// 期望的 sections；相对模型已经见过的内容，只有差分会作为一条 `pi.system` Entry
+// 追加进 transcript。
 const Coding = defineExtension({
 	name: "coding",
 	sections: [
-		// `tag: false` sends the text as is; by default it is wrapped in <key>...</key>.
+		// `tag: false` 原文发送；默认会包成 <key>...</key>。
 		section("preamble", () => "You are a coding agent.", { tag: false }),
-		// Sections see the environment built for this request, here its working directory.
+		// sections 能看到本次请求构建的 environment，这里用它的工作目录。
 		section("cwd", (input) => input.env?.cwd),
 	],
 });
@@ -39,7 +38,7 @@ const AgentsMd = defineExtension({
 	name: "agents-md",
 	sections: [section("agents_md", () => "Run npm run check after changes.")],
 });
-// Another extension decorates a section by key without replacing it.
+// 另一个扩展按 key 装饰 section，而不是整段替换。
 const Terse = defineExtension({
 	name: "terse",
 	wraps: [
@@ -54,14 +53,14 @@ const registry = createRegistry();
 registry.install(Coding);
 registry.install(AgentsMd);
 registry.install(Terse);
-// The environment follows each conversation's agent `cwd`.
+// environment 跟随每本对话 agent 的 `cwd`。
 const env = ({ cwd = "/" }: { readonly cwd?: string }) => new NodeExecutionEnv({ cwd });
 const harness = await Harness.open(new MemoryStorage(), { models, registry, env }, context);
 const model = { provider: "faux", modelId: "faux-1" };
 const root = await harness.root(context, { agent: { model, cwd: "/repo" } });
 
-// A subagent deselects AGENTS.md and gets its own instructions, rendered last
-// as the `instructions` section.
+// 子对话取消 AGENTS.md，并带上自己的 instructions；instructions 作为
+// `instructions` section 渲染在最后。
 const subagent = await harness.createConversation(
 	{
 		ownership: { kind: "ownerless" },
@@ -85,7 +84,7 @@ await (await subagent.submit({ type: "input", content: "Read the logs." }, conte
 console.log("root system prompt:", await systemEntries(root));
 console.log("subagent system prompt:", await systemEntries(subagent));
 
-// When a section's output changes, the next request appends only the change.
+// section 输出变了时，下一次请求只追加差分。
 await root.configure({ cwd: "/repo/packages" }, context);
 await (await root.submit({ type: "input", content: "Now the package." }, context)).wait(context);
 console.log("root system entries after cwd change:", await systemEntries(root));
