@@ -1,7 +1,7 @@
-// One sandbox per conversation: the app records each conversation's sandbox in its own document, and the Harness
-// environment function looks it up for every tool call. Here a sandbox is a directory; a hosted product would return
-// an ExecutionEnv that runs inside the conversation's container.
-// Run from packages/durable:
+// 每个 Conversation 一个沙箱：应用把沙箱信息记在该对话自己的 Document 里，Harness 的
+// env 工厂在每次工具调用时按 conversation 查出来。这里的「沙箱」只是一个目录；托管产品里
+// 可以改成返回跑在该对话容器内的 ExecutionEnv。
+// 在 packages/durable 下运行：
 //   node --conditions=source --experimental-strip-types test/examples/28-sandbox-per-conversation.ts
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -15,7 +15,7 @@ import { CodingTools } from "../../src/tools/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-// Which sandbox a conversation runs in. `fork: "initial"`: a fork gets no sandbox until the app assigns one.
+// 这个对话跑在哪个沙箱。`fork: "initial"`：fork 出来的子对话一开始没有沙箱，要等应用再赋值。
 const Sandbox = defineDoc<{ path?: string }>({
 	checkpointWhen: () => false,
 	kind: "app.sandbox",
@@ -45,7 +45,7 @@ const harness = await Harness.open(
 	{
 		models,
 		registry,
-		// Committed reads only; a conversation without a sandbox gets no environment, so its tools fail cleanly.
+		// 只读已提交状态；对话还没有沙箱时返回 undefined，工具会干净地失败。
 		env: async ({ conversationId, read }, envContext) => {
 			const sandbox = await read.snapshot(Sandbox, conversationId, envContext);
 			return sandbox?.path === undefined ? undefined : new NodeExecutionEnv({ cwd: sandbox.path });
@@ -54,7 +54,7 @@ const harness = await Harness.open(
 	context,
 );
 
-// Each user's conversation gets a fresh sandbox in the creating commit.
+// 每个用户的对话在创建它的那次 commit 里领一个全新沙箱目录。
 const model = { provider: "faux", modelId: "faux-1" };
 async function conversationFor(user: string) {
 	const path = await mkdtemp(join(tmpdir(), `pi-durable-sandbox-${user}-`));
