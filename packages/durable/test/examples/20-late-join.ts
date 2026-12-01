@@ -1,6 +1,6 @@
-// Late join: a client attaches while a run is already underway. It gets the current state first, the conversation
-// view, and then only what changes after that.
-// Run from packages/durable:
+// 晚加入：客户端在 run 已经进行中时才挂上。先拿到当前状态（conversation view），
+// 之后只接收那之后的变更。
+// 在 packages/durable 下执行：
 //   node --conditions=source --experimental-strip-types test/examples/20-late-join.ts
 
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
@@ -19,7 +19,7 @@ import {
 const context = BACKGROUND_CONTEXT;
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-// A tool that prints a line every 100 ms, then a slowly streamed answer.
+// 一个工具每 100ms 打一行，然后是慢慢流式输出的回答。
 const registry = createRegistry();
 registry.install(
 	defineExtension({
@@ -51,11 +51,10 @@ const harness = await Harness.open(new MemoryStorage(), { models, registry }, co
 const root = await harness.root(context, { agent: { model: { provider: "faux", modelId: "faux-1" } } });
 
 const submission = await root.submit({ type: "input", content: "Count to ten, then tell me." }, context);
-// Join while the tool is halfway through.
+// 工具跑到一半时再加入。
 await pause(500);
 
-// The view holds the newest entries and the documents, including the running tool's output and, later, the answer
-// being streamed.
+// view 里有最新 entries 和 documents，包括正在跑的 tool 输出，以及稍后流式中的回答。
 const view = await root.watch(context);
 const live = view.value.docs["pi.live"] as LiveState;
 console.log(

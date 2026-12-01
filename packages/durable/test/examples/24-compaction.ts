@@ -1,5 +1,5 @@
-// Compaction: a long trip-planning chat whose older messages are summarized so the model context stays small.
-// Run from packages/durable:
+// 上下文压缩（Compaction）：一场很长的旅行规划对话，把较早的消息摘要掉，让模型上下文保持小。
+// 在 packages/durable 下运行：
 //   node --conditions=source --experimental-strip-types test/examples/24-compaction.ts
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import type { AssistantMessage, Message, TranscriptContext } from "@earendil-works/pi-ai";
@@ -16,11 +16,11 @@ import {
 
 const context = BACKGROUND_CONTEXT;
 
-// A fake model with a tiny 3000-token window. It answers chat messages, writes summaries when asked to summarize,
-// and once rejects a request as too long, the way real providers report a context overflow.
+// 假模型：上下文窗口只有 3000 token。普通聊天会答；被要求 summarize 时写摘要；
+// 还会有一次把请求拒成「太长」，模仿真实厂商的 context overflow。
 let overflowOnce = false;
 let summaries = 0;
-// While set, the next chat answer waits for it, which keeps the conversation busy.
+// 非空时，下一句聊天回答会等它 resolve——用来把对话卡在 busy。
 let hold: Promise<void> | undefined;
 async function respond(transcript: TranscriptContext): Promise<AssistantMessage> {
 	const first = transcript.messages[0];
@@ -43,8 +43,8 @@ faux.setResponses(Array.from({ length: 100 }, () => respond));
 const models = createModels();
 models.setProvider(faux.provider);
 
-// Generation blocks to compact above 3000 - 1000 = 2000 tokens and starts a background compaction above 2000 - 800.
-// Settings are read at every use, so the getter makes `backgroundTokens` live.
+// Generation 在超过 3000 - 1000 = 2000 token 时会阻塞等压缩；在 2000 - 800 以上启动后台压缩。
+// settings 每次使用都会读，所以用 getter 让 `backgroundTokens` 可热改。
 let backgroundTokens = 800;
 const settings = {
 	get compaction() {
@@ -57,14 +57,13 @@ const root = await harness.root(context, { agent: { model: { provider: "faux", m
 async function ask(question: string): Promise<void> {
 	const submission = await root.submit({ type: "input", content: question }, context);
 	const record = await submission.wait(context);
-	// Let a background compaction started by this turn finish, so its summary shows below.
-	const running = (await harness.snapshot(LiveDoc, root.id, context))?.compactions ?? [];
+	// 等本轮触发的后台压缩跑完，下面 show 才能看到摘要。
+	const running = (await harness.snapshot(LiveDoc, root.id, context))?.comped ?? [];
 	for (const { taskId } of running) await harness.waitForTask(taskId, context);
 	await show(root, `after "${question}" (${record.status === "done" ? "answered" : record.reason})`);
 }
 
-// 1. A long chat: once the context crosses the background threshold, a compaction runs while the chat goes on, and
-// its summary lands at once when the conversation is idle, otherwise at the next turn boundary.
+// 1. 长对话：上下文越过后台阈值后，一边聊一边压；摘要在空闲时立刻放入，否则等到下一 turn 边界。
 for (const question of [
 	"Where should we stay?",
 	"What should we eat?",
@@ -75,8 +74,7 @@ for (const question of [
 	await ask(question);
 }
 
-// 2. A manual compaction while an answer is still being written. The summary is ready first, waits in the inbox,
-// and is placed right after the answer.
+// 2. 回答还在写时手动 compact。摘要先做好，在 inbox 里等着，紧接在回答之后放入。
 let finishAnswer!: () => void;
 hold = new Promise((resolve) => {
 	finishAnswer = resolve;
@@ -92,8 +90,7 @@ await busy.wait(context);
 console.log("after the answer, the summary is", (await summary.wait(context)).status);
 await show(root, "after compact()");
 
-// 3. The provider rejects a request as too long: generation compacts and retries it once. Background compaction is
-// turned off so the summary below is the overflow one.
+// 3. 厂商因太长拒请求：generation 压缩后重试一次。关掉后台压缩，下面看到的就是 overflow 触发的那次。
 backgroundTokens = 0;
 await ask("What should we pack?");
 overflowOnce = true;
@@ -101,7 +98,7 @@ await ask("Summarize the plan for my partner");
 
 await harness.close(context);
 
-/** Print the model context: one line per message, and the number of stored entries behind it. */
+/** 打印模型上下文：每条消息一行，以及柜子里存了多少 entry。 */
 async function show(conversation: Conversation, label: string): Promise<void> {
 	const view = await conversation.context(context);
 	const stored = (await conversation.entries({}, 1000, undefined, context)).items.length;

@@ -1,6 +1,6 @@
-// Plan mode: the user switches a conversation into a read-only planning mode, the agent writes a plan into the
-// extension's own document, and switching back restores the full tool set.
-// Run from packages/durable:
+// Plan mode：用户把一本对话切进只读规划模式；agent 把计划写入扩展自己的 Document；
+// 切回后恢复完整工具集。
+// 在 packages/durable 下运行：
 //   node --conditions=source --experimental-strip-types test/examples/26-plan-mode.ts
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -24,9 +24,9 @@ import { CodingTools, createReadTool } from "../../src/tools/index.ts";
 
 const context = BACKGROUND_CONTEXT;
 
-// ─── Product code: the plan extension ───────────────────────────────────────
+// ─── 产品代码：plan 扩展 ────────────────────────────────────────────────────
 
-// The current plan of a conversation. A fork keeps the plan it had at the fork entry.
+// 该对话当前的计划。fork 时保留 fork 点当时的计划。
 const PlanDoc = defineDoc<{ steps: string[] }>({
 	checkpointWhen: () => false,
 	kind: "app.plan",
@@ -57,13 +57,13 @@ const Plan = defineExtension({
 	],
 });
 
-// Plan mode is a change to the conversation's agent: select the plan extension and offer only reading and
-// submitting. Clearing both returns to the host's default selection and every tool.
+// Plan mode = 改对话的 agent：挂上 plan 扩展，且只开放读 + 提交计划。
+// 两项都清回 null → 恢复宿主默认选中扩展与全部工具。
 const read = createReadTool();
 const enterPlanMode = { extensions: { add: [Plan] }, tools: [read, submitPlan] };
 const leavePlanMode = { extensions: null, tools: null };
 
-// ─── Host setup ─────────────────────────────────────────────────────────────
+// ─── 宿主搭建 ───────────────────────────────────────────────────────────────
 
 const directory = await mkdtemp(join(tmpdir(), "pi-durable-plan-"));
 await writeFile(join(directory, "server.ts"), "app.listen(3000);\n");
@@ -84,7 +84,7 @@ registry.install(CodingTools);
 registry.install(Plan);
 const harness = await Harness.open(
 	new MemoryStorage(),
-	// Installed, but only CodingTools is selected by default: conversations opt into plan mode.
+	// 都已 install，但默认只选中 CodingTools：对话自行 opt-in 进 plan mode。
 	{ models, registry, settings: { extensions: [CodingTools] }, env: () => new NodeExecutionEnv({ cwd: directory }) },
 	context,
 );
@@ -101,12 +101,12 @@ await root.configure(leavePlanMode, context);
 console.log("tools again:", await tools());
 await (await root.submit({ type: "input", content: "Go ahead." }, context)).wait(context);
 
-// The model saw each switch as a system prompt change in its transcript.
+// 每次切换在 transcript 里表现为 system 提示变更（sections / toolsAdded / toolsRemoved）。
 const { messages } = await root.context(context);
 for (const message of messages) {
 	if (message.role !== "system") continue;
 	console.log("system:", {
-		// A null section value removes it.
+		// section 值为 null 表示移除。
 		sections: message.sections,
 		added: message.toolsAdded?.map((tool) => tool.name),
 		removed: message.toolsRemoved?.map((tool) => tool.name),
