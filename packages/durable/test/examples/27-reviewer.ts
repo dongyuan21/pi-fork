@@ -1,6 +1,5 @@
-// A reviewer agent next to the main one: a cheaper model, a review role and loop, read-only tools, and its own
-// checkout of the project.
-// Run from packages/durable:
+// 旁路的 reviewer agent：更便宜的模型、审查角色与多轮循环、只读工具、独立的项目 checkout。
+// 在 packages/durable 下运行：
 //   node --conditions=source --experimental-strip-types test/examples/27-reviewer.ts
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -26,10 +25,10 @@ const context = BACKGROUND_CONTEXT;
 const textOf = (message: AssistantMessage) =>
 	message.content.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("");
 
-// ─── Product code: the reviewer extension ───────────────────────────────────
+// ─── 产品代码：reviewer 扩展 ────────────────────────────────────────────────
 
 const DONE = "No further findings.";
-// A role and a review loop: every answer that still has findings gets a second pass.
+// 角色 + 审查循环：只要回答里还没说「没有更多发现」，就再逼一轮。
 const Reviewer = defineExtension({
 	name: "reviewer",
 	sections: [section("role", () => `You review diffs. Report problems as a list. Never edit files.`)],
@@ -46,9 +45,9 @@ const Reviewer = defineExtension({
 	],
 });
 
-// ─── Host setup ─────────────────────────────────────────────────────────────
+// ─── 宿主搭建 ───────────────────────────────────────────────────────────────
 
-// The reviewer works in its own checkout, in practice a `git worktree add`.
+// Reviewer 在自己的 checkout 里干活，实践中常是 `git worktree add`。
 const worktree = await mkdtemp(join(tmpdir(), "pi-durable-review-"));
 await writeFile(join(worktree, "user.ts"), "export const name = (user) => user.name;\n");
 
@@ -66,7 +65,7 @@ registry.install(CodingTools);
 registry.install(Reviewer);
 const harness = await Harness.open(
 	new MemoryStorage(),
-	// The main agent selects only CodingTools; the reviewer opts in.
+	// 主 agent 默认只选 CodingTools；reviewer 自己 opt-in。
 	{
 		models,
 		registry,
@@ -77,8 +76,8 @@ const harness = await Harness.open(
 );
 await harness.root(context, { agent: { model: { provider: "faux", modelId: "big" } } });
 
-// Everything the reviewer is, stored on its conversation: the model, exactly these extensions in this order, only
-// the read tool, and its directory. A restart keeps all of it.
+// Reviewer 是什么全写在它自己的 conversation 上：模型、扩展顺序、仅 read、目录。
+// 重启后这些仍在。
 const reviewer = await harness.createConversation(
 	{
 		ownership: { kind: "ownerless" },
